@@ -1,0 +1,3 @@
+# Only two third-party packages; everything else is the standard library.
+numpy>=1.24
+matplotlib>=3.7
