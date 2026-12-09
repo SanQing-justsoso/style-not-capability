@@ -42,19 +42,24 @@ config/
 
 ## Paper artifact → script
 
+Table numbers follow the paper.
+
 | Paper artifact | Script | Notes |
 |---|---|---|
-| Table 2 (main effects) | `src/analysis/final_numbers.py` | pools the 5 think / 3 non-think conditions |
-| Table 2 (per-condition) | `src/analysis/contrast2x2.py` | same contrasts, reported per decoding condition |
-| Table 3 (question-type strata) | `src/analysis/subsets.py`, `final_numbers.py` | |
-| Table 4 (format share, student rows) | `src/analysis/format_fingerprint.py` | reads `style_features.csv` |
-| Table 5 (provenance attribution) | `src/analysis/provenance_attribution.py` | 29-feature logistic classifier |
-| Table 6 (format intervention) | `src/analysis/fmt_effect.py` | before / after marker stripping |
-| Table 7 (length decomposition) | `src/analysis/length_decomposition.py` | bootstrapped CIs |
-| Table 8 (objective benchmarks) | `src/analysis/extbench.py` | reads IFEval / C-Eval reports |
-| Table 9 (per-dimension effects) | `src/analysis/dimension_effects.py` | |
-| Table 10 (dimension × intervention) | — | see *Known gaps* |
-| Table 11 (truncation rates) | `src/analysis/final_table.py` | |
+| Table 1 (design) | — | design table, no computation |
+| Table 2 (truncation, mean length) | `src/analysis/table2_truncation.py` | lengths average over all generations, truncated ones included |
+| Table 3 (main effects) | `src/analysis/final_numbers.py` | pools the 5 thinking / 3 non-thinking conditions |
+| Table 3 (per condition) | `src/analysis/contrast2x2.py` | same contrasts, reported per decoding condition |
+| Table 4 (question-type strata) | `src/analysis/subsets.py`, `final_numbers.py` | |
+| Table 5 (format share, student rows) | `src/analysis/format_fingerprint.py` | reads `style_features.csv` |
+| Table 5 (format share, training rows) | `src/analysis/table5_training_rows.py` | reads the training cells (not redistributed) |
+| Table 6 (provenance attribution) | `src/analysis/provenance_attribution.py` | 29-feature logistic classifier |
+| Table 7 (format intervention) | `src/analysis/fmt_effect.py` | before / after marker stripping |
+| Table 8 (per-dimension effects) | `src/analysis/dimension_effects.py` | |
+| Table 9 (dimension × intervention) | `src/analysis/table9_dimension_intervention.py` | Table 7 disaggregated by dimension |
+| Table 10 (length decomposition) | `src/analysis/length_decomposition.py` | bootstrapped CIs |
+| Table 11 (objective benchmarks) | `src/analysis/extbench.py` | C-Eval accuracy, IFEval prompt-level strict; main effects |
+| Table 12 (decoding parameters) | — | transcribed from `src/generate/run_*.sh` |
 | §4.1 (scale non-portability) | `src/analysis/scale.py` | |
 | §4.4 (claim-level anchor) | `src/judge/claim_anchor*.py` | |
 | Figures 1–4 | `src/figures/make_figures.py` | |
@@ -62,13 +67,19 @@ config/
 
 Exploratory analyses that the paper does not report directly are kept for completeness:
 `slopetest.py`, `verbosity.py`, `lengthctl.py`, `mech.py`, `selfpref.py`, `g8four.py`,
-`cellmatrix.py`, `kimicount.py`.
+`cellmatrix.py`, `kimicount.py`, `decomp.py` (early no-CI version of Table 10) and
+`final_table.py` (truncation counts and the qwen3.8 teacher-bias diagnostic).
 
 ## Reproducing
 
-These are the scripts exactly as they were run for the paper. They are **not** path-agnostic:
-each script sets its input/output locations in a small block at the top of the file. The
-expected layout is
+These are the scripts as they were run for the paper. Each script resolves paths relative
+to the repository root, so run them from there after arranging the data as described below.
+The judge scripts read the API key from `config/judge.env` (`JUDGE_API_KEY=...`) or from
+the `JUDGE_API_KEY` environment variable; copy `config/judge.env.example` and fill it in.
+**Never commit the real `judge.env`.** The scoring endpoint comes from `JUDGE_API_URL`
+and defaults to a placeholder.
+
+The expected layout is
 
 ```
 data/
@@ -78,35 +89,37 @@ data/
   generations/                              student generations (68 runs x 1000 questions)
   generations_16k/                          the 16k-token decoding condition
   generations_pilot/                        the earlier four-cell pilot
+  generations_extbench/{cell}/{run}/reports/{cell}/{ceval,ifeval}.json
   judge_stage/                              judge inputs and staging
   judge_outputs/main_grid/                  judge records (main grid + base anchor)
   judge_outputs/formatnorm/                 format-normalized judge records
   legacy/                                   the earlier CoT-ablation run
+  style_features.csv                        style feature table
 runs/                                       LoRA training runs
 logs/
 prompts/judge_prompt_v3.txt                 judge rubric
 config/judge.env                            API key (never committed)
 ```
 
-Adjust the path constants at the top of each script to match your layout. The judge scripts
-read the API key from a `judge.env` file (`JUDGE_API_KEY=...`); copy
-`config/judge.env.example` and fill it in. **Never commit the real `judge.env`.**
-
 Dependencies are minimal — see `requirements.txt` (numpy and matplotlib; everything else is
 the standard library).
 
-## Known gaps
+## Verification
 
-Four numbers in the paper were produced by ad-hoc computations that were not preserved as
-standalone scripts, and are therefore not reproduced here:
+Every table and figure in the paper has a script here, and each was run against the
+original artifacts to confirm that it reproduces the published numbers: Table 2 (16
+truncation rates and 16 mean lengths), Table 3 (24 main effects and 12 question-type
+strata), Table 9 (15 before/after pairs), Table 11 (16 per-cell scores, both answer-source
+means and the three main effects) and the style feature table (62,315 rows, identical keys
+and ordering).
 
-- the **training-row** half of Table 4 (markdown share and mean answer length of the training
-  corpora: 0.0% / 97.0% with mean lengths 388 and 2,625 characters for CoT rows; 33.4% / 77.2%
-  with 774 and 1,334 for non-CoT rows)
-- the **three-factor decomposition** of Table 8 (the per-cell benchmark scores are read by
-  `extbench.py`, but the 2×2×2 contrast over them is not)
-- **Table 10** (format intervention disaggregated by scoring dimension)
-- the **mean answer length** column of Table 11
+Two notes on how published values were obtained:
+
+- Table 11's main effects are computed from the per-cell scores rounded to one decimal,
+  i.e. from the numbers printed in the table itself; `extbench.py` prints both that and the
+  full-precision variant, which differs by at most 0.04 points.
+- Table 5's regenerated-answer mean length is 2,626 characters when the four cells are
+  pooled; the paper reports 2,625, which is the single cell `s1_rr` (2,625.3).
 
 ## Data
 
